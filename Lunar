@@ -1,0 +1,251 @@
+local WindUI
+do
+    local ok, result = pcall(function()
+        return require("./src/Init")
+    end)
+    if ok then
+        WindUI = result
+    else
+        WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
+    end
+end
+
+local Players = game:GetService("Players")
+local RS = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local player = Players.LocalPlayer
+local char = player.Character or player.CharacterAdded:Wait()
+local humanoid = char:FindFirstChildOfClass("Humanoid")
+local flying = false
+local flySpeed = 50
+local WS = 16
+local JP = 50
+
+player.CharacterAdded:Connect(function(c)
+    char = c
+    humanoid = char:WaitForChild("Humanoid")
+end)
+
+local State = {
+    AimMode = "Head",
+    AimSpeed = 25,
+    AimAssist = false,
+    Aimbot = false,
+    WallCheck = false,
+    InfJump = false,
+    Noclip = false,
+    Fly = false,
+    WalkSpeed = false,
+    JumpPower = false,
+    ESP = false,
+    ESPTeamCheck = false,
+    ESPBox = true,
+    ESPName = true,
+    ESPTracer = true
+}
+
+local function popup(title, content)
+    return WindUI:Popup({
+        Title = title or "Lunar - Rivals",
+        Icon = "rocket",
+        Content = content or "Loaded",
+        Buttons = {{Title = "Close", Icon = "xmark"}}
+    })
+end
+
+local Window = WindUI:CreateWindow({
+    Title = "Lunar - Rivals",
+    Author = "Made By Jayz",
+    Folder = "L-Rivals",
+    Icon = "sfsymbols:star",
+    IconSize = 32,
+    HideSearchBar = false,
+    OpenButton = {
+        Title = "LunarScriptz",
+        CornerRadius = UDim.new(1,0),
+        StrokeThickness = 3,
+        Enabled = true,
+        Draggable = true,
+        OnlyMobile = false,
+        Color = ColorSequence.new(Color3.fromHex("#30FF6A"), Color3.fromHex("#e7ff2f"))
+    }
+})
+
+Window:Tag({Title = "v1", Icon = "github", Color = Color3.fromHex("#1c1c1c")})
+
+local function canSee(targetPart)
+    if not State.WallCheck then return true end
+    if not char or not humanoid or humanoid.Health <= 0 then return false end
+    local origin = char:FindFirstChild("HumanoidRootPart")
+    if not origin then return false end
+    local ray = Ray.new(origin.Position, (targetPart.Position - origin.Position))
+    local hit, _ = Workspace:FindPartOnRay(ray, char)
+    return hit and hit:IsDescendantOf(targetPart.Parent)
+end
+
+local function getClosestPlayer()
+    if not humanoid or humanoid.Health <= 0 then return nil end
+    local cam = Workspace.CurrentCamera
+    local closest, dist = nil, math.huge
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player and plr.Character and plr.Character:FindFirstChild(State.AimMode) then
+            local targetPart = plr.Character[State.AimMode]
+            local targetHum = plr.Character:FindFirstChildOfClass("Humanoid")
+            if targetHum and targetHum.Health > 0 and canSee(targetPart) then
+                local pos, onScreen = cam:WorldToViewportPoint(targetPart.Position)
+                if onScreen then
+                    local mag = (Vector2.new(pos.X,pos.Y) - UIS:GetMouseLocation()).Magnitude
+                    if mag < dist then
+                        dist = mag
+                        closest = targetPart
+                    end
+                end
+            end
+        end
+    end
+    return closest
+end
+
+RS.RenderStepped:Connect(function()
+    if humanoid and humanoid.Health > 0 then
+        local cam = Workspace.CurrentCamera
+        local target = getClosestPlayer()
+        if target then
+            if State.AimAssist then
+                cam.CFrame = cam.CFrame:Lerp(CFrame.new(cam.CFrame.Position, target.Position), State.AimSpeed/50)
+            elseif State.Aimbot then
+                cam.CFrame = CFrame.new(cam.CFrame.Position, target.Position)
+            end
+        end
+    end
+end)
+
+-- Main Tab
+local MainTab = Window:Tab({Title = "Main", Icon = "gamecontroller"})
+local MainSec = MainTab:Section({Title = "Player Cheats"})
+
+MainSec:Toggle({Title = "Infinite Jump", Callback = function(state) State.InfJump = state end})
+UIS.JumpRequest:Connect(function() if State.InfJump and humanoid and humanoid.Health > 0 then humanoid:ChangeState(Enum.HumanoidStateType.Jumping) end end)
+
+MainSec:Toggle({Title = "Noclip", Callback = function(state) State.Noclip = state end})
+RS.Stepped:Connect(function() if State.Noclip and char then for _, part in ipairs(char:GetChildren()) do if part:IsA("BasePart") then part.CanCollide = false end end end end)
+
+MainSec:Toggle({Title = "Fly", Callback = function(state)
+    State.Fly = state
+    flying = state
+    if flying and char then
+        local HRP = char:FindFirstChild("HumanoidRootPart")
+        if HRP and not HRP:FindFirstChild("FlyVelocity") then
+            local bodyVel = Instance.new("BodyVelocity")
+            bodyVel.MaxForce = Vector3.new(1e5,1e5,1e5)
+            bodyVel.Velocity = Vector3.zero
+            bodyVel.Name = "FlyVelocity"
+            bodyVel.Parent = HRP
+        end
+    else
+        local HRP = char:FindFirstChild("HumanoidRootPart")
+        if HRP and HRP:FindFirstChild("FlyVelocity") then HRP.FlyVelocity:Destroy() end
+    end
+end})
+
+MainSec:Slider({Title = "Fly Speed", Step = 1, Value = {Min = 10, Max = 200, Default = 50}, Callback = function(v) flySpeed = v end})
+RS.RenderStepped:Connect(function()
+    if flying and char then
+        local HRP = char:FindFirstChild("HumanoidRootPart")
+        if HRP and HRP:FindFirstChild("FlyVelocity") then
+            local vel = Vector3.zero
+            if UIS:IsKeyDown(Enum.KeyCode.W) then vel = vel + Workspace.CurrentCamera.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.S) then vel = vel - Workspace.CurrentCamera.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.A) then vel = vel - Workspace.CurrentCamera.CFrame.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.D) then vel = vel + Workspace.CurrentCamera.CFrame.RightVector end
+            vel = vel.Unit * flySpeed
+            if vel.Magnitude ~= vel.Magnitude then vel = Vector3.zero end
+            HRP.FlyVelocity.Velocity = vel
+        end
+    end
+end)
+
+MainSec:Toggle({Title = "WalkSpeed", Callback = function(state) State.WalkSpeed = state end})
+MainSec:Slider({Title = "WalkSpeed", Step = 1, Value = {Min = 16, Max = 200, Default = 16}, Callback = function(v) WS = v end})
+MainSec:Toggle({Title = "JumpPower", Callback = function(state) State.JumpPower = state end})
+MainSec:Slider({Title = "JumpPower", Step = 1, Value = {Min = 16, Max = 200, Default = 50}, Callback = function(v) JP = v end})
+RS.RenderStepped:Connect(function() if char and humanoid then if State.WalkSpeed then humanoid.WalkSpeed = WS end if State.JumpPower then humanoid.JumpPower = JP end end end)
+
+-- Aim Tab
+local AimTab = Window:Tab({Title = "Aim", Icon = "crosshair"})
+local AimSec = AimTab:Section({Title = "Aim Settings"})
+AimSec:Dropdown({Title = "Aim Mode", Values = {{Title = "Head", Callback = function() State.AimMode = "Head" end},{Title = "HumanoidRootPart", Callback = function() State.AimMode = "HumanoidRootPart" end}}})
+AimSec:Slider({Title = "Aim Speed", Step = 1, Value = {Min = 1, Max = 50, Default = 25}, Callback = function(v) State.AimSpeed = v end})
+AimSec:Toggle({Title = "Aim Assist", Callback = function(state) State.AimAssist = state if state then State.Aimbot = false end end})
+AimSec:Toggle({Title = "Aimbot", Callback = function(state) State.Aimbot = state if state then State.AimAssist = false end end})
+AimSec:Toggle({Title = "WallCheck", Callback = function(state) State.WallCheck = state end})
+
+-- Visual Tab
+local VisualTab = Window:Tab({Title = "Visual", Icon = "eye"})
+local VisualSec = VisualTab:Section({Title = "ESP Settings"})
+VisualSec:Toggle({Title = "Enable ESP", Callback = function(state) State.ESP = state end})
+VisualSec:Toggle({Title = "ESP Team Check", Callback = function(state) State.ESPTeamCheck = state end})
+VisualSec:Toggle({Title = "ESP Box", Callback = function(state) State.ESPBox = state end})
+VisualSec:Toggle({Title = "ESP Name", Callback = function(state) State.ESPName = state end})
+VisualSec:Toggle({Title = "ESP Tracer", Callback = function(state) State.ESPTracer = state end})
+
+local ESPObjects = {}
+RS.RenderStepped:Connect(function()
+    if State.ESP then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= player and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") and plr.Character:FindFirstChildOfClass("Humanoid") then
+                if State.ESPTeamCheck and plr.Team == player.Team then continue end
+                local HRP = plr.Character.HumanoidRootPart
+                local Hum = plr.Character:FindFirstChildOfClass("Humanoid")
+                local cam = Workspace.CurrentCamera
+                local pos, onScreen = cam:WorldToViewportPoint(HRP.Position)
+                if not ESPObjects[plr] then
+                    ESPObjects[plr] = {}
+                    if State.ESPBox then ESPObjects[plr].Box = Drawing.new("Square") ESPObjects[plr].Box.Thickness = 2 ESPObjects[plr].Box.Color = Color3.fromRGB(255,0,0) ESPObjects[plr].Box.Visible = true end
+                    if State.ESPName then ESPObjects[plr].Name = Drawing.new("Text") ESPObjects[plr].Name.Color = Color3.fromRGB(255,255,255) ESPObjects[plr].Name.Size = 14 ESPObjects[plr].Name.Center = true ESPObjects[plr].Name.Visible = true ESPObjects[plr].Name.Text = plr.Name end
+                    if State.ESPTracer then ESPObjects[plr].Tracer = Drawing.new("Line") ESPObjects[plr].Tracer.Color = Color3.fromRGB(255,0,0) ESPObjects[plr].Tracer.Thickness = 1 ESPObjects[plr].Tracer.Visible = true end
+                    ESPObjects[plr].HealthBar = Drawing.new("Line") ESPObjects[plr].HealthBar.Color = Color3.fromRGB(0,255,0) ESPObjects[plr].HealthBar.Thickness = 3 ESPObjects[plr].HealthBar.Visible = true
+                    ESPObjects[plr].HealthText = Drawing.new("Text") ESPObjects[plr].HealthText.Color = Color3.fromRGB(0,255,0) ESPObjects[plr].HealthText.Size = 14 ESPObjects[plr].HealthText.Center = true ESPObjects[plr].HealthText.Visible = true
+                end
+                if onScreen then
+                    if State.ESPBox and ESPObjects[plr].Box then ESPObjects[plr].Box.Position = Vector2.new(pos.X-20,pos.Y-20) ESPObjects[plr].Box.Size = Vector2.new(40,40) ESPObjects[plr].Box.Visible = true else if ESPObjects[plr].Box then ESPObjects[plr].Box.Visible = false end end
+                    if State.ESPName and ESPObjects[plr].Name then ESPObjects[plr].Name.Position = Vector2.new(pos.X,pos.Y-30) ESPObjects[plr].Name.Visible = true else if ESPObjects[plr].Name then ESPObjects[plr].Name.Visible = false end end
+                    if State.ESPTracer and ESPObjects[plr].Tracer then ESPObjects[plr].Tracer.From = Vector2.new(cam.ViewportSize.X/2, cam.ViewportSize.Y) ESPObjects[plr].Tracer.To = Vector2.new(pos.X,pos.Y) ESPObjects[plr].Tracer.Visible = true else if ESPObjects[plr].Tracer then ESPObjects[plr].Tracer.Visible = false end end
+                    if ESPObjects[plr].HealthBar then
+                        local hpPercent = math.clamp(Hum.Health / Hum.MaxHealth,0,1)
+                        ESPObjects[plr].HealthBar.From = Vector2.new(pos.X-20,pos.Y+22)
+                        ESPObjects[plr].HealthBar.To = Vector2.new(pos.X-20 + 40*hpPercent,pos.Y+22)
+                        ESPObjects[plr].HealthBar.Visible = true
+                    end
+                    if ESPObjects[plr].HealthText then
+                        ESPObjects[plr].HealthText.Position = Vector2.new(pos.X,pos.Y+28)
+                        ESPObjects[plr].HealthText.Text = tostring(math.floor(Hum.Health))
+                        ESPObjects[plr].HealthText.Visible = true
+                    end
+                else
+                    for _, obj in pairs(ESPObjects[plr]) do obj.Visible = false end
+                end
+            elseif ESPObjects[plr] then
+                for _, obj in pairs(ESPObjects[plr]) do obj:Remove() end
+                ESPObjects[plr] = nil
+            end
+        end
+    else
+        for _, objs in pairs(ESPObjects) do for _, obj in pairs(objs) do obj:Remove() end end
+        ESPObjects = {}
+    end
+end)
+
+-- Settings Tab
+local SettingsTab = Window:Tab({Title = "Settings", Icon = "gear"})
+local C = Window.ConfigManager
+local cfg = "default"
+SettingsTab:Input({Title = "Config Name", Placeholder = "Enter...", Callback = function(v) cfg = v end})
+SettingsTab:Toggle({Title = "AutoLoad", Value = false, Callback = function(v) Window.CurrentConfig:SetAutoLoad(v) end})
+SettingsTab:Button({Title = "Save Config", Callback = function() Window.CurrentConfig = C:Config(cfg) if Window.CurrentConfig:Save() then WindUI:Notify({Title = "Saved", Content = cfg}) end end})
+SettingsTab:Button({Title = "Load Config", Callback = function() Window.CurrentConfig = C:CreateConfig(cfg) if Window.CurrentConfig:Load() then WindUI:Notify({Title = "Loaded", Content = cfg}) end end})
+SettingsTab:Keybind({Title = "Toggle Hub", Value = "RightControl", Callback = function(v) Window:SetToggleKey(Enum.KeyCode[v]) end})
+
+Window:SetToggleKey(Enum.KeyCode.RightControl)
+popup("Lunar - Rivals Loaded", "Ready")
